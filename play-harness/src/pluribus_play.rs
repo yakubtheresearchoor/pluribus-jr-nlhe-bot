@@ -736,7 +736,7 @@ pub fn flop_search_k4(
 }
 
 /// Run ONE per-street search and extract the strategy for `street_u8` nodes.
-/// `overrides` = per-subgame-seat reach overrides (paired-bot shared info).
+/// `overrides` = per-subgame-seat reach overrides used by offline ablations.
 #[allow(clippy::too_many_arguments)]
 
 /// SUBGAME ROOTING: freeze the OBSERVED street-action prefix to probability 1
@@ -867,14 +867,12 @@ pub fn search_street_strat(
     m
 }
 
-/// Play ONE multiway hand with a PAIR of bots (`bot_a`, `bot_b`) vs the pool,
-/// optionally SHARING hole-card info for range blocking. With `share`, each bot's
-/// per-street search models the partner as a POINT MASS (its known hand) and the
-/// pool as a BLOCKER-NARROWED range (the partner's 2 cards removed) — a sharper
-/// continuation read. Without `share`, the bots play the plain equilibrium (one
-/// shared search), knowing only their own cards. Returns (net per seam seat,
-/// live-at-showdown). Compare combined bot EV across `share` on/off to measure
-/// the value of shared information.
+/// Offline information-sensitivity experiment: play one simulated multiway hand
+/// with two designated agents (`bot_a`, `bot_b`) against the pool. With `share`,
+/// each agent's per-street model removes the other agent's cards from the remaining
+/// pool ranges. Without `share`, both agents use the plain equilibrium information
+/// set. Returns (net per seam seat, live-at-showdown). Comparing combined EV with
+/// `share` on/off measures the counterfactual value of two extra known cards.
 #[allow(clippy::too_many_arguments)]
 pub fn play_seam_pair(
     bp: &Blueprint,
@@ -953,15 +951,13 @@ pub fn play_seam_pair(
                     }
                 })
                 .collect();
-            // Shared info = RANGE BLOCKING on the POOL only: the pool can't hold
-            // the partner's 2 cards, so narrow its range. The partner (a teammate)
-            // is left at its default range — modeling it as a point-mass ADVERSARY
-            // in adversarial CFR distorts the strategy (each bot best-responds to a
-            // known-hand "opponent" that is really cooperating). True collusion
-            // would need a cooperative/team solve; this captures only the blocking.
+            // OFFLINE INFORMATION ABLATION: remove two additional known cards
+            // from the modeled pool ranges. The designated known-card seat remains
+            // at its default range; treating it as a point-mass adversary would
+            // answer a different question and distort this blocker-only experiment.
             for (j, &seat) in live_seats.iter().enumerate() {
                 if seat == me || (seat == partner && partner_live) {
-                    continue; // bot + teammate: default range
+                    continue; // hero + designated known-card seat: default range
                 }
                 ov.push((j, blocked.clone())); // pool seat: partner-card-blocked
             }
@@ -1115,17 +1111,17 @@ pub fn play_seam_pair(
     Some((net, n_live as u8))
 }
 
-/// SINGLE-DECISION postflop search for the runtime API. Builds the current
-/// street's subgame, searches it (optionally with pair-mode range blocking), and
+/// SINGLE-DECISION postflop search. Builds the current street's subgame, searches
+/// it (optionally with extra blockers for the offline information ablation), and
 /// returns (subgame tree, per-node strategy map). The caller maps the street's
 /// betting history onto the tree to find the hero's decision node and reads its
 /// action distribution for the hero's actual hand.
 ///
 /// `board` = full board (3/4/5 cards). `live` = players still in (the subgame is
 /// built for this count). `hero_idx`/`partner_idx` = indices WITHIN the live set
-/// (0..live). `blocker_cards` = cards to remove from the POOL (non-hero,
-/// non-partner) ranges — pair mode passes the partner's 2 hole cards (the solver
-/// already filters the hero's own + board via the showdown). `commit_entry` =
+/// (0..live). `blocker_cards` = extra known cards removed from the modeled pool
+/// ranges by the offline information-sensitivity ablation (the solver already
+/// filters the hero's own cards and board via the showdown). `commit_entry` =
 /// each live seat's matched commit ENTERING this street; `pot_entry` = total pot
 /// entering this street (≥ live·commit; excess is dead money). Search params come
 /// from `cfg` + the PAR/DCFR env toggles (set them when launching the server).
@@ -1168,8 +1164,8 @@ pub fn search_decision(
     let tree = build_tree_depth_limited(&tcfg).ok()?;
     let depth = depth_leaves(&tree, street_u8, is_river, live);
 
-    // Pair-mode range blocking: pool seats (not hero, not partner) lose every
-    // hand containing a blocker card.
+    // Offline information ablation: modeled pool seats lose every hand containing
+    // an additional known blocker card.
     let mut overrides: Vec<(usize, Vec<f32>)> = Vec::new();
     if !blocker_cards.is_empty() {
         let scratch =
@@ -1195,8 +1191,8 @@ pub fn search_decision(
 
     // REACH-PRIOR (piece 3): entering ranges from the connected blueprint's
     // strategy (Bayes-ish posterior — preflop-continuing range) instead of uniform.
-    // Applied AFTER pair-mode so blocking composes; reach-prior seats not pair-
-    // blocked get the prior, pair-blocked seats keep their (already-narrowed) range.
+    // Applied AFTER the blocker ablation so overrides compose; unblocked seats get
+    // the prior, while blocker-narrowed seats keep their adjusted range.
     for (seat, reach) in reach_priors {
         if !overrides.iter().any(|(s, _)| s == seat) {
             overrides.push((*seat, reach.clone()));

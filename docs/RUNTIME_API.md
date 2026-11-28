@@ -64,12 +64,12 @@ on a preflop (empty-board) request.
 | `commit_entry` | `u32` | postflop | Each live player's matched commitment (units) **entering** this street. |
 | `pot_entry` | `u32` | postflop | Total pot (units) entering this street. Must be `≥ live × commit_entry` (dead money is the excess). |
 | `street_actions` | `[ActionInput]` | postflop | The ordered betting actions **this street**, replayed to find the hero's node. Empty = hero is first to act. |
-| `partner_cards` | `[u8; 2]?` | optional | **Pair mode** (§7): a colluding partner's hole cards, blocked from the pool's range. |
-| `partner_idx` | `u8?` | optional | The partner's index among the live set. |
+| `partner_cards` | `[u8; 2]?` | reserved | Offline shared-information ablation only (§7). The HTTP server rejects requests containing it. |
+| `partner_idx` | `u8?` | reserved | Offline ablation seat index. The HTTP server rejects requests containing it. |
 | `to_call` | `u32?` | facing any wager | Amount (units) the hero must ADD to call (delta, not total). Drives the preflop equity guard, the HU jam subgame, and the live-6 rollout — **see docs/CLIENT_TO_CALL.md** (v5, 2026-07-04). Missing ⇒ safe fallbacks (blind fold on untrained facing nodes; jam subgame inert). |
 | `cell_dir` | `string` | live-3/4/5 | Blueprint cell directory (§6.2), e.g. `live3_c6_p20_b15`. Omit when `route` derives it, or rely on the runtime's own cell selection. |
 | `flop_id` | `u32` | live-3/4/5 | Canonical flop id (`0..1754`). Derived by the server when `route = true`. |
-| `route` | `bool` | optional | When `true`, the server canonicalizes the raw `board` (suit isomorphism), derives `flop_id`, and remaps `board`/`hero_cards`/`partner_cards` into the blueprint's canonical suit frame. Lets the runtime send **real cards** and omit `flop_id`. Default `false`. |
+| `route` | `bool` | optional | When `true`, the server canonicalizes the raw `board` (suit isomorphism), derives `flop_id`, and remaps `board`/`hero_cards` into the blueprint's canonical suit frame. Lets the runtime send **real cards** and omit `flop_id`. Default `false`. |
 | `seed` | `u64?` | optional | RNG seed for the deterministic action sample. |
 | `prior_actions` | `[ActionInput]` | turn/river | The full postflop betting on **prior** streets (flop[, turn]) in order — lets the connected blueprint replay the whole-postflop cell tree to a turn/river node. Empty for flop. |
 | `preflop_actions` | `[ActionInput]` | optional | The full **preflop** action sequence of the hand. Enables the **Bayesian reach prior** (§5) with `seat_positions`; empty ⇒ symmetric continuing-range fallback. |
@@ -93,7 +93,7 @@ on a preflop (empty-board) request.
 | `actions` | `[ActionProb]` | the full action distribution at the hero's node (probabilities sum to 1). |
 | `chosen` | `ActionProb` | one action sampled from `actions` (deterministic given `seed`). |
 | `search_ms` | `u64` | wall-clock the decision took. |
-| `paired` | `bool` | whether pair-mode blocking was applied. |
+| `paired` | `bool` | whether the offline shared-information ablation was applied (always `false` over HTTP). |
 
 **`ActionProb`**:
 
@@ -217,14 +217,17 @@ The SPR bin = `floor( log2( (stack − commit) / pot ) / 0.25 )` at `stack = 200
 
 ---
 
-## 7. Pair mode (range blocking)
+## 7. Offline shared-information ablation
 
-Set `partner_cards` (+ `partner_idx`) to model a colluding partner who shares hole-card
-info. The partner's two cards are removed from the **pool's** range only (the hero and
-partner keep their full ranges; modeling the partner as a point-mass *adversary*
-distorts the solve). The decision shifts measurably when blocking is active.
-`paired = true` in the response confirms it. Pair mode applies to the multiway
-(live-3/4/5) search path; it is a no-op for heads-up and the rollout path.
+The research harness includes an information-sensitivity experiment that removes two
+additional known cards from the modeled pool ranges. It measures how much a strategy
+moves when the solver is given counterfactual private information; it is not part of
+the runtime decision API. `bot-server` rejects any request containing `partner_cards`
+or `partner_idx`.
+
+The direct harness path retains those fields for reproducibility. In that offline
+experiment, `paired = true` confirms that the extra blockers were applied. The
+ablation is meaningful only for the multiway (live-3/4/5) search path.
 
 ---
 
@@ -234,7 +237,7 @@ The blueprint is solved on **canonical** flops (1,755 suit-isomorphism classes).
 `route = true` the server:
 1. canonicalizes the raw flop → derives `flop_id`,
 2. finds the suit permutation mapping the raw flop onto its canonical form,
-3. remaps `board[3..]` (turn/river) and `hero_cards` / `partner_cards` by that
+3. remaps `board[3..]` (turn/river) and `hero_cards` by that
    permutation.
 
 This is suit-iso **invariant** — a permuted board yields an identical decision. For

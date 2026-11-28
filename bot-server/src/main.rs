@@ -3,7 +3,8 @@
 //! POST /decide  — body = DecideRequest (see play_harness::api). Loads (caches)
 //! the blueprint for the request's cell+flop, runs the per-street search on a
 //! blocking thread (CPU-bound, ~0.3-17s depending on live count), and returns the
-//! action distribution + a sampled choice. Pair mode = include partner_cards.
+//! action distribution + a sampled choice. Shared-information blocker experiments
+//! remain available in the offline harness; the HTTP server rejects those fields.
 //!
 //! Env: BP_ROOT (blueprint dir), BIND (addr, default 127.0.0.1:8080), ITERS
 //! (search iterations), and PAR=1 / DCFR=1 to toggle the parallel / discounted
@@ -173,6 +174,15 @@ async fn decide_handler(
     Json(mut req): Json<DecideRequest>,
 ) -> Result<Json<DecideResponse>, (StatusCode, String)> {
     let t_start = std::time::Instant::now();
+    // The partner-card blocker path is retained only as an offline information-
+    // sensitivity ablation. It is deliberately unavailable through the runtime
+    // decision server.
+    if req.partner_cards.is_some() || req.partner_idx.is_some() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "partner-card blocking is an offline-only experiment".to_string(),
+        ));
+    }
     // PREFLOP (empty board): connected blueprint if loaded, else EQR player.
     if req.board.is_empty() {
         if let Some(conn) = st.conn.as_ref() {

@@ -160,8 +160,8 @@ impl<'a> BucketedContinuationGame<'a> {
     }
 
     /// Set seat `player`'s reach to an explicit vector (length nh), overriding the
-    /// default range — for paired-bot shared-info modeling (partner point mass /
-    /// blocker-narrowed pool range).
+    /// default range — used by offline information-sensitivity ablations such as
+    /// blocker-narrowed pool ranges.
     pub fn set_reach_override(&mut self, player: usize, reach: Vec<f32>) {
         if self.reach_override.len() <= player {
             self.reach_override.resize(player + 1, None);
@@ -191,7 +191,7 @@ impl<'a> GameSpec for BucketedContinuationGame<'a> {
     }
 
     fn initial_weight(&self, player: u8) -> Vec<f32> {
-        // Paired-bot shared-info override (caller supplies the final, already
+        // Offline shared-information override (caller supplies the final, already
         // board-filtered reach for this seat).
         if let Some(Some(r)) = self.reach_override.get(player as usize) {
             return r.clone();

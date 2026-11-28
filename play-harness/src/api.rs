@@ -1,7 +1,7 @@
 //! Runtime decision API: turn a runtime game-state request into the bot's action
 //! distribution. POSTFLOP decisions run the per-street search (`search_decision`)
-//! with optional PAIR-MODE range blocking (up to 4 known hole cards: the hero's 2
-//! + the partner's 2 — the partner's are removed from the pool's range). Preflop
+//! with an optional offline blocker ablation (the hero's cards plus two additional
+//! counterfactual known cards removed from modeled pool ranges). Preflop
 //! is handled separately by the EQR preflop player (wired by the server).
 //!
 //! Contract design (we own the schema): the runtime — which tracks the live game
@@ -185,9 +185,10 @@ pub struct OpponentStats {
 }
 
 /// A postflop decision request. `board` = 3/4/5 cards (0..51). `hero_cards` =
-/// the hero's 2 hole cards. `partner_cards` (+ `partner_idx`) enable PAIR MODE:
-/// the partner's cards are blocked from the pool's range. `live` = players still
-/// in; `hero_idx`/`partner_idx` index the live set (0..live). `commit_entry`/
+/// the hero's 2 hole cards. `partner_cards` (+ `partner_idx`) are retained for an
+/// offline shared-information sensitivity experiment; the HTTP server rejects
+/// them. `live` = players still in; `hero_idx` indexes the live set (0..live).
+/// `commit_entry`/
 /// `pot_entry` = the matched commit / total pot ENTERING the current street.
 /// `cell` routes the blueprint (the flop-entry live/commit/pot). `street_actions`
 /// = the ordered actions THIS street.
@@ -364,8 +365,8 @@ fn walk_to_node(tree: &FlatTree, actions: &[ActionInput]) -> Option<usize> {
     }
 }
 
-/// Run a POSTFLOP decision: search the current street's subgame (pair-blocked if
-/// partner cards given), locate the hero's node, return per-action probabilities
+/// Run a POSTFLOP decision: search the current street's subgame (with optional
+/// extra blockers for the offline ablation), locate the hero's node, return probabilities
 /// + a sampled choice. None on malformed state / unmappable node / blocked board.
 /// Run a LIVE-3/4/5 postflop decision. Primary path: the per-street bucketed-
 /// continuation search (`decide_postflop_search`). FALLBACK: if the search can't

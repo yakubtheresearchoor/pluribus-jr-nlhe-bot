@@ -1,6 +1,6 @@
 //! Smoke test for the runtime decision API: load a real blueprint cell, build a
 //! flop DecideRequest, and check decide_postflop returns a sane action
-//! distribution — solo and in pair mode (partner-card blocking).
+//! distribution — solo and with the offline extra-blocker ablation.
 //!
 //! Run: BP_ROOT=$PWD/blueprint_out_v1 PAR=1 \
 //!   cargo test --release -p play-harness --test api_gate -- --ignored --nocapture
@@ -648,7 +648,7 @@ fn api_decide_smoke() {
     assert!((z - 1.0).abs() < 1e-3, "solo probs must sum to 1, got {z}");
     assert!(!resp.paired);
 
-    // --- PAIR MODE: hero seat 0, partner seat 1, partner cards blocked from pool ---
+    // --- OFFLINE ABLATION: two extra known cards blocked from pool ranges ---
     let req_pair = DecideRequest {
         opponent_stats: vec![],
         pool_river_bluff: None,
