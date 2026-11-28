@@ -1,6 +1,6 @@
 # Pluribus Jr — a 6-max NLHE solver and autonomous bot on one Mac
 
-A complete 6-max No-Limit Hold'em solver and autonomous playing bot, written from scratch in Rust with hand-written Metal GPU kernels: CFR blueprint solving, real-time depth-limited search, and an HTTP decision server that played live online games across five autonomous accounts.
+A complete 6-max No-Limit Hold'em solver and autonomous playing bot, written from scratch in Rust with hand-written Metal GPU kernels: CFR blueprint solving, real-time depth-limited search, and an HTTP decision server validated against live opponents.
 
 All of it — solving, search, serving — runs on a single Apple Silicon machine.
 
